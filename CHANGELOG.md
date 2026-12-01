@@ -2,6 +2,11 @@
 
 GreyQuestLevel - personal vibecoded level challenge addon
 
+## [0.11.6] - 01.12.2026
+
+### Added
+- Tanaris quests
+
 ## [0.11.5] - 26.11.2026
 
 ### Added
