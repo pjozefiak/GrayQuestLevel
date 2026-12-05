@@ -2,6 +2,11 @@
 
 GreyQuestLevel - personal vibecoded level challenge addon
 
+## [0.11.7] - 05.12.2026
+
+### Added
+- Shen'dralas quests
+
 ## [0.11.6] - 01.12.2026
 
 ### Added
