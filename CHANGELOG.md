@@ -2,6 +2,11 @@
 
 GreyQuestLevel - personal vibecoded level challenge addon
 
+## [0.12.1] - 06.12.2026
+
+### Added
+- Dungeon exp feature
+
 ## [0.11.7] - 05.12.2026
 
 ### Added

@@ -396,6 +396,33 @@ local function CountQuestXP()
     return count
 end
 
+-- Dungeon quest lists from Dungeons.lua: slug -> { name, zone, quests = { id, ... } }.
+-- Values come from QuestXP.lua; a listed quest missing there is returned in
+-- `missing` rather than counted as zero without a word.
+local function DungeonTotal(slug)
+    local d = type(GrayQuestLevelDungeons) == "table" and GrayQuestLevelDungeons[slug]
+    if type(d) ~= "table" or type(d.quests) ~= "table" then return nil end
+    local total, counted, missing = 0, 0, {}
+    for _, id in ipairs(d.quests) do
+        local full = KnownQuestXP(id)
+        if full then
+            total, counted = total + full, counted + 1
+        else
+            missing[#missing + 1] = id
+        end
+    end
+    return total, counted, missing, tostring(d.name or slug)
+end
+
+local function DungeonSlugs()
+    local slugs = {}
+    if type(GrayQuestLevelDungeons) == "table" then
+        for slug in pairs(GrayQuestLevelDungeons) do slugs[#slugs + 1] = tostring(slug) end
+    end
+    table.sort(slugs)
+    return slugs
+end
+
 -- QUEST_TURNED_IN fires after the quest has already left the log, so its level
 -- and title have to be remembered while it is still there. Rebuilt on login, on
 -- accept, and when the hand-in window opens (QUEST_COMPLETE) rather than on
@@ -956,6 +983,33 @@ SlashCmdList.GRAYQUESTLEVEL = function(msg)
                 Say(("|cff40c040Gray Quest Level|r: quest %d is not in QuestXP.lua."):format(id))
             end
         end
+    elseif cmd == "dungeon" then
+        -- Adds the full XP of every quest in the dungeon, both factions, to stored EXP.
+        local slugs = DungeonSlugs()
+        local total, counted, missing, name = DungeonTotal(rest)
+        if rest == "" then
+            if #slugs == 0 then
+                Say("|cff40c040Gray Quest Level|r: no dungeons in Dungeons.lua.")
+            else
+                Say("|cff40c040Gray Quest Level|r: dungeons - /gql dungeon <slug> adds all their quest XP:")
+            end
+            for _, slug in ipairs(slugs) do
+                local t, c, _, n = DungeonTotal(slug)
+                if t then Say(("  |cffffd100%s|r - %s: %d quests, %d XP"):format(slug, n, c, t)) end
+            end
+        elseif not total then
+            Say(("|cff40c040Gray Quest Level|r: no dungeon %q. Slugs: %s")
+                :format(rest, #slugs > 0 and table.concat(slugs, ", ") or "none"))
+        else
+            local before = StoredXP()
+            local after = SetStoredXP(before + total)
+            Update()
+            Say(("|cff40c040Gray Quest Level|r: %s - %d quests, %d XP: stored %d -> |cffffd100%d|r.")
+                :format(name, counted, total, before, after))
+            if #missing > 0 then
+                Say(("  not in QuestXP.lua, so not counted: %s"):format(table.concat(missing, ", ")))
+            end
+        end
     elseif cmd == "grind" then
         GrayQuestLevelCharDB.grinding = not Grinding()
         Update()
@@ -1076,6 +1130,7 @@ SlashCmdList.GRAYQUESTLEVEL = function(msg)
             Say(("  Stored EXP: %d, grinding %s."):format(StoredXP(), Grinding() and "ON" or "off"))
         end
         Say("  /gql grind | exp <+/-n> | quest <full> | lock | reset | hide | show")
-        Say("  /gql xp <n> | calibrate <n> | source <s> | chat <n> | xpdb | screenshot | options | debug")
+        Say("  /gql xp <n> | calibrate <n> | source <s> | chat <n> | xpdb | dungeon [slug]")
+        Say("  /gql screenshot | options | debug")
     end
 end

@@ -208,7 +208,7 @@ end
 GrayQuestLevelDB = { pos = { "LEFT", "LEFT", 42, -7 } }
 
 -- Both files the .toc lists, in .toc order.
-for _, path in ipairs({ SCRIPT_DIR .. "/../QuestXP.lua", ADDON_FILE }) do
+for _, path in ipairs({ SCRIPT_DIR .. "/../QuestXP.lua", SCRIPT_DIR .. "/../Dungeons.lua", ADDON_FILE }) do
     local chunk, err = loadfile(path)
     if not chunk then
         out(("cannot load %s: %s\n"):format(path, tostring(err)))
@@ -224,6 +224,8 @@ local storedText, questText = fontStrings[1], fontStrings[2]
 -- and checked for shape only.
 local shippedQuestXP = GrayQuestLevelQuestXP
 GrayQuestLevelQuestXP = {}
+local shippedDungeons = GrayQuestLevelDungeons
+GrayQuestLevelDungeons = {}
 
 -- ---------------------------------------------------------------------------
 -- Helpers that drive the addon the way the client would
@@ -483,6 +485,79 @@ run("xpdb 999")
 check("and reports a missing one", chatMatches("quest 999 is not in QuestXP.lua"), true)
 run("xpdb")
 check("/gql xpdb counts the file", chatMatches("holds 1 quest values"), true)
+
+-- ---------------------------------------------------------------------------
+section("dungeons: /gql dungeon adds a whole dungeon's quest XP")
+-- ---------------------------------------------------------------------------
+
+-- Dungeons.lua is hand-kept beside QuestXP.lua, so pin each list to the zone
+-- group it claims: an import that adds a quest to the zone must add it here.
+check("Dungeons.lua loaded and defined the table", type(shippedDungeons), "table")
+do
+    local groups, cur = {}, nil
+    for line in io.lines(SCRIPT_DIR .. "/../QuestXP.lua") do
+        local z = line:match("%(zone (%-?%d+)%)%s*$")
+        if z then cur = tonumber(z); groups[cur] = groups[cur] or {} end
+        local id = line:match("^%s*%[(%d+)%]")
+        if id and cur then groups[cur][tonumber(id)] = true end
+    end
+    local slugs = {}
+    for slug in pairs(shippedDungeons or {}) do slugs[#slugs + 1] = slug end
+    table.sort(slugs)
+    for _, slug in ipairs(slugs) do
+        local d, problems, listed = shippedDungeons[slug], {}, {}
+        local group = type(d.zone) == "number" and groups[d.zone]
+        if slug ~= slug:lower() or slug:find("%s") then problems[#problems + 1] = "slug not lower case, one word" end
+        if type(d.name) ~= "string" then problems[#problems + 1] = "no name" end
+        if not group then problems[#problems + 1] = ("no zone %s in QuestXP.lua"):format(tostring(d.zone)) end
+        for _, id in ipairs(type(d.quests) == "table" and d.quests or {}) do
+            listed[id] = true
+            if group and not group[id] then problems[#problems + 1] = ("%d not in that zone"):format(id) end
+        end
+        if group then
+            local ids = {}
+            for id in pairs(group) do ids[#ids + 1] = id end
+            table.sort(ids)
+            for _, id in ipairs(ids) do
+                if not listed[id] then problems[#problems + 1] = ("%d missing"):format(id) end
+            end
+        end
+        check(("dungeon %s matches its QuestXP.lua zone group"):format(slug),
+            #problems == 0 and "clean" or table.concat(problems, ", "), "clean")
+    end
+end
+
+GrayQuestLevelQuestXP = { [600] = 1000, [601] = 2500, [602] = 300, [700] = 50 }
+GrayQuestLevelDungeons = {
+    pit = { name = "The Pit", zone = 1, quests = { 600, 601, 602 } },
+    cave = { name = "The Cave", zone = 2, quests = { 700, 799 } },
+}
+run("exp -100000")
+run("exp 100")
+
+run("dungeon")
+check("/gql dungeon lists the slugs", chatMatches("cave %- The Cave") and chatMatches("pit %- The Pit"), true)
+check("with each one's total", chatMatches("The Pit: 3 quests, 3800 XP"), true)
+check("and adds nothing", stored(), 100)
+
+run("dungeon pit")
+check("/gql dungeon <slug> adds every quest's full XP", stored(), 3900)
+check("and shows the sum", chatMatches("The Pit %- 3 quests, 3800 XP: stored 100 %-> 3900"), true)
+
+run("dungeon PIT")
+check("the slug is not case sensitive", stored(), 7700)
+
+run("dungeon cave")
+check("a quest missing from QuestXP.lua is not counted", stored(), 7750)
+check("and is named", chatMatches("not counted: 799"), true)
+
+run("dungeon nowhere")
+check("an unknown slug adds nothing", stored(), 7750)
+check("and lists the real ones", chatMatches("no dungeon \"nowhere\"%. Slugs: cave, pit"), true)
+
+run("exp -100000")
+GrayQuestLevelQuestXP = { [500] = 900 }
+GrayQuestLevelDungeons = {}
 
 -- ---------------------------------------------------------------------------
 section("the stored-EXP row appears and disappears")
